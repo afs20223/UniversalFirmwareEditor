@@ -1,0 +1,8 @@
+build/
+.vs/
+.vscode/
+*.user
+CMakeUserPresets.json
+*.exe
+*.pdb
+*.ilk

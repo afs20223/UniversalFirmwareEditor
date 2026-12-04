@@ -10,8 +10,10 @@ find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 add_library(ufe_core
     include/ufe/core/BinaryDocument.hpp
     include/ufe/ui/HexTableModel.hpp
+    include/ufe/editing/EditCommand.hpp
     src/core/BinaryDocument.cpp
     src/ui/HexTableModel.cpp
+    src/editing/EditCommand.cpp
 )
 target_include_directories(ufe_core PUBLIC include)
 target_link_libraries(ufe_core PUBLIC Qt6::Core Qt6::Widgets)

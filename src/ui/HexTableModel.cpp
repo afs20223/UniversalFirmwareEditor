@@ -1,10 +1,12 @@
 #include "ufe/ui/HexTableModel.hpp"
+#include "ufe/editing/EditCommand.hpp"
 #include <QFont>
+#include <QUndoStack>
 
 namespace ufe {
 
-HexTableModel::HexTableModel(BinaryDocument* doc, QObject* parent)
-    : QAbstractTableModel(parent), m_doc(doc) {}
+HexTableModel::HexTableModel(BinaryDocument* doc, QUndoStack* undoStack, QObject* parent)
+    : QAbstractTableModel(parent), m_doc(doc), m_undoStack(undoStack) {}
 
 int HexTableModel::rowCount(const QModelIndex& parent) const {
     if (parent.isValid() || !m_doc || !m_doc->isOpen()) return 0;
@@ -95,12 +97,24 @@ bool HexTableModel::setData(const QModelIndex& index, const QVariant& value, int
     if (!ok) return false;
 
     const uint64_t offset = static_cast<uint64_t>(index.row()) * BytesPerRow + (col - 1);
-    if (!m_doc->setByte(offset, byte)) return false;
+    auto old = m_doc->byteAt(offset);
+    if (!old || *old == byte) return true; // Não mudou nada
 
-    emit dataChanged(index, index);
-    QModelIndex ascii = this->index(index.row(), ColumnCount - 1);
-    emit dataChanged(ascii, ascii);
+    if (m_undoStack) {
+        m_undoStack->push(new EditCommand(m_doc, offset, *old, byte, this));
+    } else {
+        
+        m_doc->setByte(offset, byte);
+        notifyByteChanged(offset);
+    }
     return true;
+}
+
+void HexTableModel::notifyByteChanged(uint64_t offset) {
+    const int row = static_cast<int>(offset / BytesPerRow);
+    const int col = static_cast<int>(offset % BytesPerRow) + 1;
+    emit dataChanged(index(row, col), index(row, col));
+    emit dataChanged(index(row, ColumnCount - 1), index(row, ColumnCount - 1));
 }
 
 void HexTableModel::reload() {

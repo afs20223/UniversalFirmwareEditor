@@ -3,6 +3,8 @@
 #include <QAbstractTableModel>
 #include "ufe/core/BinaryDocument.hpp"
 
+class QUndoStack;
+
 namespace ufe {
 
 class HexTableModel : public QAbstractTableModel {
@@ -11,7 +13,8 @@ public:
     static constexpr int BytesPerRow = 16;
     static constexpr int ColumnCount = 1 + BytesPerRow + 1;
 
-    explicit HexTableModel(BinaryDocument* doc, QObject* parent = nullptr);
+    explicit HexTableModel(BinaryDocument* doc, QUndoStack* undoStack = nullptr,
+                           QObject* parent = nullptr);
 
     int rowCount(const QModelIndex& parent = {}) const override;
     int columnCount(const QModelIndex& parent = {}) const override;
@@ -21,11 +24,13 @@ public:
     bool setData(const QModelIndex& index, const QVariant& value, int role) override;
 
     void reload();
+    void notifyByteChanged(uint64_t offset);
 
 private:
     int offsetWidth() const;
 
     BinaryDocument* m_doc;
+    QUndoStack* m_undoStack;
 };
 
 }

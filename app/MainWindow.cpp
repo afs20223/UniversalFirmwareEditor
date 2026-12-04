@@ -9,6 +9,8 @@
 #include <QVBoxLayout>
 #include <QWidget>
 #include <QUndoStack>
+#include <QInputDialog>
+#include <QLineEdit>
 
 #include "ufe/core/BinaryDocument.hpp"
 #include "ufe/ui/HexTableModel.hpp"
@@ -32,7 +34,6 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setCentralWidget(central);
 
     auto* file = menuBar()->addMenu("&File");
-
     auto* openAction = file->addAction("&Open...");
     openAction->setShortcut(QKeySequence::Open);
     connect(openAction, &QAction::triggered, this, &MainWindow::onOpen);
@@ -50,6 +51,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     redoAction->setShortcut(QKeySequence::Redo);
     edit->addAction(redoAction);
 
+    auto* search = menuBar()->addMenu("&Search");
+    auto* findAction = search->addAction("&Find...");
+    findAction->setShortcut(QKeySequence::Find);
+    connect(findAction, &QAction::triggered, this, &MainWindow::onFind);
+
+    auto* findNextAction = search->addAction("Find &Next");
+    findNextAction->setShortcut(QKeySequence::FindNext);
+    connect(findNextAction, &QAction::triggered, this, &MainWindow::onFindNext);
+
     statusBar()->showMessage("Ready");
 }
 
@@ -66,7 +76,7 @@ void MainWindow::onOpen() {
     }
 
     m_doc = std::move(doc);
-    m_undoStack->clear();
+    m_undoStack->clear(); 
     
     m_model = new ufe::HexTableModel(m_doc.get(), m_undoStack, this);
     m_table->setModel(m_model);
@@ -96,5 +106,71 @@ void MainWindow::onSaveAs() {
         setWindowTitle(QString("UFE 0.1.0 - %1").arg(path));
     } else {
         statusBar()->showMessage("Failed to save: " + path);
+    }
+}
+
+void MainWindow::onFind() {
+    if (!m_doc || !m_doc->isOpen()) return;
+
+    bool ok;
+    QString text = QInputDialog::getText(this, "Find", 
+        "Search Hex (ex: 48 45 4C) or ASCII (ex: HELLO):", 
+        QLineEdit::Normal, "", &ok);
+    
+    if (!ok || text.isEmpty()) return;
+
+    m_lastSearch.clear();
+    QString noSpaces = text;
+    noSpaces.remove(' ');
+    
+    bool isHex = true;
+    if (noSpaces.length() % 2 != 0) isHex = false;
+    for (QChar c : noSpaces) {
+        if (!((c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f'))) {
+            isHex = false;
+            break;
+        }
+    }
+
+    if (isHex && noSpaces.length() > 0) {
+        for (int i = 0; i < noSpaces.length(); i += 2) {
+            m_lastSearch.push_back(static_cast<uint8_t>(noSpaces.mid(i, 2).toUInt(nullptr, 16)));
+        }
+    } else {
+        std::string s = text.toStdString();
+        m_lastSearch.assign(s.begin(), s.end());
+    }
+
+    if (m_lastSearch.empty()) return;
+
+    auto result = m_doc->find(m_lastSearch, 0);
+    if (result) {
+        m_lastSearchOffset = *result;
+        int row = static_cast<int>(*result / 16);
+        int col = static_cast<int>(*result % 16) + 1;
+        QModelIndex idx = m_model->index(row, col);
+        m_table->scrollTo(idx, QAbstractItemView::PositionAtCenter);
+        m_table->setCurrentIndex(idx);
+        statusBar()->showMessage(QString("Found at offset: 0x%1").arg(*result, 0, 16));
+    } else {
+        statusBar()->showMessage("Not found.");
+        m_lastSearchOffset = 0;
+    }
+}
+
+void MainWindow::onFindNext() {
+    if (!m_doc || !m_doc->isOpen() || m_lastSearch.empty()) return;
+
+    auto result = m_doc->find(m_lastSearch, m_lastSearchOffset + 1);
+    if (result) {
+        m_lastSearchOffset = *result;
+        int row = static_cast<int>(*result / 16);
+        int col = static_cast<int>(*result % 16) + 1;
+        QModelIndex idx = m_model->index(row, col);
+        m_table->scrollTo(idx, QAbstractItemView::PositionAtCenter);
+        m_table->setCurrentIndex(idx);
+        statusBar()->showMessage(QString("Found at offset: 0x%1").arg(*result, 0, 16));
+    } else {
+        statusBar()->showMessage("No more matches.");
     }
 }

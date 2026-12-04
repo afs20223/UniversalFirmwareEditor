@@ -79,7 +79,6 @@ bool BinaryDocument::revert(uint64_t offset) {
 bool BinaryDocument::saveAs(const std::string& target) {
     if (!isOpen()) return false;
 
-    // TODO: write to .tmp and rename for atomic save.
     std::ofstream out(target, std::ios::binary | std::ios::trunc);
     if (!out) return false;
 
@@ -105,6 +104,36 @@ bool BinaryDocument::saveAs(const std::string& target) {
         pos += got;
     }
     return true;
+}
+
+std::optional<uint64_t> BinaryDocument::find(const std::vector<uint8_t>& pattern, uint64_t startOffset) {
+    if (!isOpen() || pattern.empty() || startOffset >= m_size) return std::nullopt;
+    if (pattern.size() > m_size - startOffset) return std::nullopt;
+
+    const size_t chunkSize = 65536;
+    std::vector<uint8_t> buffer(chunkSize + pattern.size()); // espaço extra para sobreposição
+    uint64_t currentPos = startOffset;
+
+    while (currentPos < m_size) {
+        size_t toRead = std::min(chunkSize, static_cast<size_t>(m_size - currentPos));
+        
+        m_file.clear();
+        m_file.seekg(static_cast<std::streamoff>(currentPos));
+        m_file.read(reinterpret_cast<char*>(buffer.data()), toRead);
+        size_t readBytes = static_cast<size_t>(m_file.gcount());
+
+        auto it = std::search(buffer.begin(), buffer.begin() + readBytes, pattern.begin(), pattern.end());
+        if (it != buffer.begin() + readBytes) {
+            return currentPos + std::distance(buffer.begin(), it);
+        }
+
+        if (readBytes == chunkSize) {
+            currentPos += chunkSize - pattern.size() + 1;
+        } else {
+            break;
+        }
+    }
+    return std::nullopt;
 }
 
 }

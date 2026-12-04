@@ -9,8 +9,6 @@
 
 namespace ufe {
 
-// Non-destructive view over a binary file. Edits go to an overlay; the
-// original on disk is never touched until saveAs().
 class BinaryDocument {
 public:
     explicit BinaryDocument(std::string path);
@@ -30,6 +28,8 @@ public:
     size_t editCount() const { return m_edits.size(); }
 
     bool saveAs(const std::string& target);
+
+    std::optional<uint64_t> find(const std::vector<uint8_t>& pattern, uint64_t startOffset = 0);
 
 private:
     const uint8_t* getPage(uint64_t offset);

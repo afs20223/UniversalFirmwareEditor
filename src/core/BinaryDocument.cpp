@@ -60,16 +60,19 @@ std::optional<uint8_t> BinaryDocument::byteAt(uint64_t offset) {
 bool BinaryDocument::setByte(uint64_t offset, uint8_t value) {
     if (!isOpen() || offset >= m_size) return false;
 
-    auto cur = byteAt(offset);
-    if (!cur) return false;
-    if (*cur == value) {
+    const uint8_t* p = getPage(offset);
+    size_t local = static_cast<size_t>(offset - m_cacheStart);
+    if (local >= m_cache.size()) return false;
+    uint8_t originalValue = p[local];
+
+    if (originalValue == value) {
         m_edits.erase(offset);
     } else {
+        // Se for diferente, guardamos no overlay
         m_edits[offset] = value;
     }
     return true;
 }
-
 bool BinaryDocument::revert(uint64_t offset) {
     if (!isOpen() || offset >= m_size) return false;
     m_edits.erase(offset);

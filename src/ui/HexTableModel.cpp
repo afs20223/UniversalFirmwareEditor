@@ -2,6 +2,7 @@
 #include "ufe/editing/EditCommand.hpp"
 #include <QFont>
 #include <QUndoStack>
+#include <QColor>
 
 namespace ufe {
 
@@ -31,6 +32,23 @@ QVariant HexTableModel::data(const QModelIndex& index, int role) const {
 
     const int col = index.column();
     const uint64_t rowOffset = static_cast<uint64_t>(index.row()) * BytesPerRow;
+
+    if (role == Qt::ForegroundRole) {
+        if (col > 0 && col < ColumnCount - 1) {
+            uint64_t offset = rowOffset + (col - 1);
+            if (m_doc->isModified(offset)) {
+                return QColor(255, 100, 100); // Vermelho claro (para ler bem no fundo escuro)
+            }
+        }
+        if (col == ColumnCount - 1) {
+            for (int i = 0; i < BytesPerRow; ++i) {
+                if (m_doc->isModified(rowOffset + i)) {
+                    return QColor(255, 100, 100);
+                }
+            }
+        }
+        return {};
+    }
 
     if (role == Qt::DisplayRole) {
         if (col == 0) {
@@ -98,12 +116,11 @@ bool HexTableModel::setData(const QModelIndex& index, const QVariant& value, int
 
     const uint64_t offset = static_cast<uint64_t>(index.row()) * BytesPerRow + (col - 1);
     auto old = m_doc->byteAt(offset);
-    if (!old || *old == byte) return true; // Não mudou nada
+    if (!old || *old == byte) return true;
 
     if (m_undoStack) {
         m_undoStack->push(new EditCommand(m_doc, offset, *old, byte, this));
     } else {
-        
         m_doc->setByte(offset, byte);
         notifyByteChanged(offset);
     }
@@ -113,8 +130,8 @@ bool HexTableModel::setData(const QModelIndex& index, const QVariant& value, int
 void HexTableModel::notifyByteChanged(uint64_t offset) {
     const int row = static_cast<int>(offset / BytesPerRow);
     const int col = static_cast<int>(offset % BytesPerRow) + 1;
-    emit dataChanged(index(row, col), index(row, col));
-    emit dataChanged(index(row, ColumnCount - 1), index(row, ColumnCount - 1));
+    emit dataChanged(index(row, col), index(row, col), {Qt::DisplayRole, Qt::ForegroundRole});
+    emit dataChanged(index(row, ColumnCount - 1), index(row, ColumnCount - 1), {Qt::DisplayRole, Qt::ForegroundRole});
 }
 
 void HexTableModel::reload() {

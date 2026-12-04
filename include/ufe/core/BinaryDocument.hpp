@@ -26,6 +26,7 @@ public:
 
     bool hasEdits() const { return !m_edits.empty(); }
     size_t editCount() const { return m_edits.size(); }
+    bool isModified(uint64_t offset) const { return m_edits.count(offset) > 0; }
 
     bool saveAs(const std::string& target);
 

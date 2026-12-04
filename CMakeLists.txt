@@ -8,12 +8,16 @@ set(CMAKE_AUTOMOC ON)
 find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets)
 
 add_library(ufe_core
+    include/ufe/core/BinaryDocument.hpp
+    include/ufe/ui/HexTableModel.hpp
     src/core/BinaryDocument.cpp
+    src/ui/HexTableModel.cpp
 )
 target_include_directories(ufe_core PUBLIC include)
-target_link_libraries(ufe_core PUBLIC Qt6::Core)
+target_link_libraries(ufe_core PUBLIC Qt6::Core Qt6::Widgets)
 
 add_executable(ufe
+    app/MainWindow.hpp
     app/main.cpp
     app/MainWindow.cpp
 )

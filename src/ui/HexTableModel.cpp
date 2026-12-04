@@ -1,0 +1,111 @@
+#include "ufe/ui/HexTableModel.hpp"
+#include <QFont>
+
+namespace ufe {
+
+HexTableModel::HexTableModel(BinaryDocument* doc, QObject* parent)
+    : QAbstractTableModel(parent), m_doc(doc) {}
+
+int HexTableModel::rowCount(const QModelIndex& parent) const {
+    if (parent.isValid() || !m_doc || !m_doc->isOpen()) return 0;
+    uint64_t size = m_doc->size();
+    return static_cast<int>((size + BytesPerRow - 1) / BytesPerRow);
+}
+
+int HexTableModel::columnCount(const QModelIndex& parent) const {
+    return parent.isValid() ? 0 : ColumnCount;
+}
+
+int HexTableModel::offsetWidth() const {
+    if (!m_doc) return 8;
+    uint64_t size = m_doc->size();
+    int w = 8;
+    while (size >> (w * 4)) ++w;
+    return w;
+}
+
+QVariant HexTableModel::data(const QModelIndex& index, int role) const {
+    if (!m_doc || !m_doc->isOpen()) return {};
+
+    const int col = index.column();
+    const uint64_t rowOffset = static_cast<uint64_t>(index.row()) * BytesPerRow;
+
+    if (role == Qt::DisplayRole) {
+        if (col == 0) {
+            return QString("%1").arg(rowOffset, offsetWidth(), 16, QChar('0')).toUpper();
+        }
+        const int byteIdx = col - 1;
+        if (byteIdx < BytesPerRow) {
+            auto b = m_doc->byteAt(rowOffset + byteIdx);
+            if (!b) return QString("  ");
+            return QString("%1").arg(*b, 2, 16, QChar('0')).toUpper();
+        }
+        QString s;
+        for (int i = 0; i < BytesPerRow; ++i) {
+            auto b = m_doc->byteAt(rowOffset + i);
+            if (!b) { s += ' '; continue; }
+            uint8_t v = *b;
+            s += (v >= 0x20 && v <= 0x7E) ? QChar(v) : QChar('.');
+        }
+        return s;
+    }
+
+    if (role == Qt::TextAlignmentRole) {
+        if (col == ColumnCount - 1)
+            return QVariant(static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter));
+        return QVariant(static_cast<int>(Qt::AlignCenter));
+    }
+
+    if (role == Qt::FontRole) {
+        QFont f("Consolas");
+        f.setStyleHint(QFont::Monospace);
+        return f;
+    }
+
+    return {};
+}
+
+QVariant HexTableModel::headerData(int section, Qt::Orientation o, int role) const {
+    if (role != Qt::DisplayRole) return {};
+    if (o == Qt::Horizontal) {
+        if (section == 0) return QString("Offset");
+        if (section == ColumnCount - 1) return QString("ASCII");
+        return QString("%1").arg(section - 1, 2, 16, QChar('0')).toUpper();
+    }
+    return {};
+}
+
+Qt::ItemFlags HexTableModel::flags(const QModelIndex& index) const {
+    if (!index.isValid()) return Qt::NoItemFlags;
+    const int col = index.column();
+    if (col >= 1 && col < 1 + BytesPerRow) {
+        return Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable;
+    }
+    return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+}
+
+bool HexTableModel::setData(const QModelIndex& index, const QVariant& value, int role) {
+    if (role != Qt::EditRole || !m_doc) return false;
+
+    const int col = index.column();
+    if (col < 1 || col >= 1 + BytesPerRow) return false;
+
+    bool ok = false;
+    const uint8_t byte = static_cast<uint8_t>(value.toString().toUInt(&ok, 16));
+    if (!ok) return false;
+
+    const uint64_t offset = static_cast<uint64_t>(index.row()) * BytesPerRow + (col - 1);
+    if (!m_doc->setByte(offset, byte)) return false;
+
+    emit dataChanged(index, index);
+    QModelIndex ascii = this->index(index.row(), ColumnCount - 1);
+    emit dataChanged(ascii, ascii);
+    return true;
+}
+
+void HexTableModel::reload() {
+    beginResetModel();
+    endResetModel();
+}
+
+}

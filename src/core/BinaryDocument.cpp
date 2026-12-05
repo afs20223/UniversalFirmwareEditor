@@ -1,5 +1,4 @@
 #include "ufe/core/BinaryDocument.hpp"
-
 #include <algorithm>
 #include <filesystem>
 
@@ -31,7 +30,7 @@ void BinaryDocument::close() {
     m_edits.clear();
 }
 
-const uint8_t* BinaryDocument::getPage(uint64_t offset) {
+const uint8_t* BinaryDocument::getPage(uint64_t offset) const {
     uint64_t start = (offset / PageSize) * PageSize;
     if (m_cacheValid && m_cacheStart == start) return m_cache.data();
 
@@ -46,7 +45,7 @@ const uint8_t* BinaryDocument::getPage(uint64_t offset) {
     return m_cache.data();
 }
 
-std::optional<uint8_t> BinaryDocument::byteAt(uint64_t offset) {
+std::optional<uint8_t> BinaryDocument::byteAt(uint64_t offset) const {
     if (!isOpen() || offset >= m_size) return std::nullopt;
 
     if (auto it = m_edits.find(offset); it != m_edits.end()) return it->second;
@@ -68,11 +67,11 @@ bool BinaryDocument::setByte(uint64_t offset, uint8_t value) {
     if (originalValue == value) {
         m_edits.erase(offset);
     } else {
-        // Se for diferente, guardamos no overlay
         m_edits[offset] = value;
     }
     return true;
 }
+
 bool BinaryDocument::revert(uint64_t offset) {
     if (!isOpen() || offset >= m_size) return false;
     m_edits.erase(offset);
@@ -114,7 +113,7 @@ std::optional<uint64_t> BinaryDocument::find(const std::vector<uint8_t>& pattern
     if (pattern.size() > m_size - startOffset) return std::nullopt;
 
     const size_t chunkSize = 65536;
-    std::vector<uint8_t> buffer(chunkSize + pattern.size()); // espaço extra para sobreposição
+    std::vector<uint8_t> buffer(chunkSize + pattern.size());
     uint64_t currentPos = startOffset;
 
     while (currentPos < m_size) {
@@ -137,6 +136,39 @@ std::optional<uint64_t> BinaryDocument::find(const std::vector<uint8_t>& pattern
         }
     }
     return std::nullopt;
+}
+
+bool BinaryDocument::extract(uint64_t offset, uint64_t length, const std::string& target) {
+    if (!isOpen() || offset >= m_size) return false;
+    length = std::min(length, m_size - offset);
+
+    std::ofstream out(target, std::ios::binary | std::ios::trunc);
+    if (!out) return false;
+
+    constexpr size_t BufSize = 65536;
+    std::vector<char> buf(BufSize);
+    uint64_t pos = 0;
+
+    while (pos < length) {
+        size_t want = static_cast<size_t>(std::min<uint64_t>(BufSize, length - pos));
+        uint64_t currentOffset = offset + pos;
+        
+        m_file.clear();
+        m_file.seekg(static_cast<std::streamoff>(currentOffset));
+        m_file.read(buf.data(), static_cast<std::streamsize>(want));
+        auto got = static_cast<size_t>(m_file.gcount());
+        if (got == 0) break;
+
+        for (size_t i = 0; i < got; ++i) {
+            auto it = m_edits.find(currentOffset + i);
+            if (it != m_edits.end()) buf[i] = static_cast<char>(it->second);
+        }
+
+        out.write(buf.data(), static_cast<std::streamsize>(got));
+        if (!out) return false;
+        pos += got;
+    }
+    return true;
 }
 
 }
